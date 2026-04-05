@@ -1,0 +1,594 @@
+# CKA-2026
+CKA 2026 full exam guide
+Good Luck!!!
+
+## CKA Exam Detials
+Mode of exam: Online
+Duration of Exam 2 hours
+Certification Valid for 2 Years
+Includes 12 Month Exam Eligibility
+One Retake
+PDF Certificate and Digital Badge
+Software Version: **Kubernetes v1.33**
+Performance-Based Exam
+Exam Simulator
+Number of questions: 16
+**------------------------------------------------------------------------------------------------------------------------------------------------**
+## CKA 2025 Questions ##
+
+**QUESTION:1**
+**Install Argo CD using Helm (without CRDs)**
+Install Argo CD in a Kubernetes cluster using Helm, while ensuring that CRDs are NOT installed (they are already pre-installed).
+Follow the steps below:
+Requirements:
+Add the official Argo CD Helm repository with the name argo.
+Generate a Helm template from the Argo CD chart version 7.7.3 for the argocd namespace.
+Ensure that CRDs are not installed by configuring the chart accordingly.
+Save the generated YAML manifest to:
+/home/argo/argo-helm.yaml
+
+Solutio. 
+-> helm repo add argocd https://argoproj.github.io/argo-helm
+-> helm repo list
+-> helm repo update 
+-> helm template argocd argo/argo-cd --version 7.7.3 --set crds.install=false -n argocd >> /home/argo/argo-helm.yaml
+-> cat /home/argo/argo-helm.yaml
+-----------------------------------------------------------------------------
+
+**QUESTION:2**
+**Sidecar Container**
+Update the existing Deployment wordpress by adding a sidecar container named sidecar using the image busybox:stable to the existing Pod.
+Requirements:
+The new sidecar container must run the following command:
+/bin/sh -c "tail -f /var/log/wordpress.log"
+Use a shared volume mounted at /var/log so that the log file wordpress.log is available to the co-located container.
+
+Solution.
+Sol. 
+-> k get deploy 
+-> k edit deployment <deployment-name>
+  check the spec section of pod-container under deployment. 
+    spec:
+      containers:
+        - name: myapp
+          image: alpine:latest
+           volumeMounts:
+            - name: data
+              mountPath: /var/log
+        - name: sidecar
+          image: busybox:stable
+          command: ['/bin/sh', '-c', 'tail -f /var/log/wordpress.log']
+          volumeMounts:
+            - name: data
+              mountPath: /var/log
+      volumes:
+        - name: data
+          emptyDir: {}
+
+-> k rollout restart deployment <deployment-name>
+
+--------------------------------------------------------------------------------
+**QUESTION:3**
+**Ingress to Gateway API Migration**
+You have an existing web application deployed in a Kubernetes cluster using an Ingress resource named web.
+You must migrate the existing Ingress configuration to the new Kubernetes Gateway API, while maintaining the existing HTTPS access configuration.
+Tasks:
+Create a Gateway resource named web-gateway with the hostname gateway.web.k8s.local that:
+Maintains the existing TLS configuration
+Maintains the existing listener configuration from the current Ingress resource named web
+Create an HTTPRoute resource named web-route with the hostname gateway.web.k8s.local that:
+Maintains the existing routing rules from the current Ingress resource named web
+Note:
+A GatewayClass named nginx-class is already installed in the cluster.
+
+Solution.
+-> k get deploy 
+-> k get svc
+-> k get secret
+-> vi gateway.yaml
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: web-gateway
+spec:
+  gatewayClassName: nginx-class
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "gateway.web.k8s.local"
+    tls:
+       mode: Terminate
+       certificationRefs:
+	- kind: Secret
+	name: web-secret
+
+-> k apply -f gateway.yaml
+-> k get gateway
+
+
+Vi HTTPRoute.yaml
+
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web-route
+spec:
+   hostnames:
+  - "gateway.web.k8s.local"
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: web-svc
+      port: 80
+
+-> k apply -f HTTPRoute.yaml
+-> k get gateway
+-> k get httproute
+	- Curl command run
+	- Delete ingress resource name web.
+----------------------------------------------------------
+
+**QUESTION: 4**
+**Pod Resource Requests & Limits**
+You are managing a WordPress application running in a Kubernetes cluster.
+Your task is to adjust the Pod resource requests and limits to ensure stable operation. Follow the instructions below:
+Tasks:
+Scale down the wordpress Deployment to 0 replicas.
+Edit the Deployment and divide node resources evenly across all 3 Pods.
+Assign equal CPU and memory requests to each Pod.
+Add sufficient overhead to avoid node instability.
+Ensure that both the init containers and main containers use exactly the same resource requests and limits.
+After making the changes, scale the Deployment back to 3 replicas.
+Solution.
+-> k get deploy 
+-> k scale deployment wordpress --replicas=0
+
+
+
+-> k edit deployment wordpress 
+	spec:
+  containers:
+  - name: app
+    image: images.my-company.example/app:v4
+    resources:
+      requests:
+        memory: "500Mi"
+        cpu: "250m"
+      limits:
+        memory: "600Mi"
+        cpu: "300m"
+	 - name: log-aggregator
+    image: images.my-company.example/log-aggregator:v6
+    resources:
+      requests:
+        memory: "500Mi"
+        cpu: "250m"
+      limits:
+        memory: "600Mi"
+        cpu: "300m"
+	
+-> k scale deployment wordpress --replicas=3
+-> k get nodes
+-> k describe node node01 
+----------------------------------------------------
+
+**QUESTION:5**
+**StorageClass**
+Create a new StorageClass named local-kiddle with the provisioner rancher.io/local-path.
+Requirements:
+Set volumeBindingMode to WaitForFirstConsumer.
+Configure the StorageClass as the default StorageClass.
+Do not modify any existing Deployments or PersistentVolumeClaims.
+
+Solution.
+-> vi Storageclass.yaml
+
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-kiddle
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: rancher.io/local-path
+volumeBindingMode: WaitForFirstConsumer
+
+-> k apply -f Storageclass.yaml
+
+-> k patch sc local-kiddle -p '{"metadata": {"annotation": {"storageclass.kubernetes.io/is-default-class": "true"}}}'
+----------------------------------------------------------
+
+**QUESTION:06**
+**Priority Class**
+You’re working in a Kubernetes cluster with an existing Deployment named busybox-logger running in a namespace called priority.
+The cluster already has at least one user-defined PriorityClass.
+Tasks:
+Create a new PriorityClass named high-priority for user workloads.
+The value of this PriorityClass must be exactly one less than the highest existing user-defined PriorityClass value.
+Patch the existing Deployment busybox-logger in the priority namespace to use the newly created high-priority PriorityClass.
+
+Solution.
+-> k get pc -n priority
+-> k get deployment -n priority
+
+-> kubectl create priorityclass new-high-priority --value=999 --description="New high priority"
+-> k get deployment busybox-logger -n priority -o yaml
+
+-> k -n priority patch deployment busybox-logger '{"spec": {………………new-high-priority}}'
+
+-> k describe deployment busybox-logger | grep -I priority
+------------------------------------------------------------------------
+
+**QUESTION:7**
+**Ingress Resource**
+Create a new Ingress resource named echo in the echo-sound namespace.
+Tasks:
+Expose the deployment using a Service named echo-service on path http://example.org/echo, using:
+Service port: 8080
+Service type: NodePort
+Verify the availability of the echo-service using the following command, which should return 200:
+curl -o /dev/null -s -w "%{http_code}\n" http://example.org/echo
+
+Solution.
+-> 
+  kubectl expose deployment echoservice-deplpoyment -n echo-source --name=echo-service --port 8080 \
+--type NodePort
+
+
+-> vi ingress.yaml
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: echo
+  namespace: echo-sound
+spec:
+  ingressClassName: nginx
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: echo-service
+            port:
+              number: 8080
+-> k apply -f ingress.yalm
+
+-> Run curl command curl -o /dev/null -s -w "%{http_code}\n" http://example.org/echo
+----------------------------------------------------------
+
+**QUESTION:8**
+**CRDs**
+Task:
+Create a list of all cert-manager CRDs and save it to ~/resources.yaml.
+Make sure kubectl uses the default output format when listing the CRDs.
+Using kubectl, extract the documentation for the subject specification field of the Certificate Custom Resource and save it to ~/subject.txt.
+You may use any output format that kubectl supports.
+
+Solution.
+-> k get crd | grep -i cert-manager | awk '{print $1}' | xargo -I {} kubectl get crd {} -o yaml >> ~/resource.yaml
+-> cat ~/resource.yaml
+-> k explain certificate.spec.subject > ~/subject.yaml
+-> cat ~/subject.txt
+--------------------------------------------------
+
+**QUESTION:09**
+**NetworkPolicy**
+There are two deployments, Frontend and Backend.
+Frontend is deployed in the frontend namespace.
+Backend is deployed in the backend namespace.
+Task:
+Create a NetworkPolicy that allows interaction between the frontend and backend deployments.
+The NetworkPolicy must be least permissive.
+
+Solution.
+-> k get deployment -n frontend
+-> k get deployment -n backend
+-> k get svc -n backend
+
+Vi networkpolicy.yaml
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: FB-network-policy
+  namespace: backend
+spec:
+  podSelector:
+    matchLabels:
+      app: backend
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          app: frontend
+    - podSelector:
+        matchLabels:
+          app: frontend
+    ports:
+    - protocol: TCP
+      port: 80
+
+-> k apply -f networkpolicy.yaml
+-> k get netpol -n backend
+--------------------------------------------------------------------
+
+**QUESTION: #10**
+**HPA**
+Create a new HorizontalPodAutoscaler (HPA) named apache-server in the autoscale namespace.
+Tasks:
+Configure the HPA to target the existing deployment named apache-deployment in the autoscale namespace.
+Set the HPA target to 50% CPU usage per pod.
+Configure the HPA with:
+Minimum replicas: 1
+Maximum replicas: 4
+Downscale stabilization window: 30 seconds
+
+Solution.
+-> vi hpa.yaml
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: apache-server
+  namespace: autoscale
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: apache-deployment
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 30
+
+-> k apply -f hpa.yaml
+-> k get hpa -n autoscale
+----------------------------------------------------------
+
+**QUESTION:11** 
+**Container Network Interface (CNI)**
+Install and configure a CNI of your choice that meets the specified requirements.
+Choose one of the following options:
+Flannel (v0.26.1) using the manifest:
+kube-flannel.yml
+(https://github.com/flannel-io/flannel/releases/download/v0.26.1/kube-flannel.yml)
+Calico (v3.28.2) using the manifest:
+tigera-operator.yaml
+(https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/tigera-operator.yaml)
+The CNI you choose must:
+Allow pods to communicate with each other
+Support network policy enforcement
+Be installed from manifest
+
+Solution.
+-> curl -sL https://github.com/flannel-io/flannel/releases/download/v0.26.1/kube-flannel.yml | grep -i networkpolicy
+=> curl -sL https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/tigera-operator.yaml | grep -i networkpolicy
+
+-> k create -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/tigera-operator.yaml   {if this will not work try below}
+-> k apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/tigera-operator.yaml  
+-> curl -O <url>
+-> 192.168.0.0/16
+-----------------------------------------------------------------------
+
+**QUESTION:12**
+**PVC**
+A Persistent Volume already exists and is retained for reuse.
+Create a PersistentVolumeClaim named MariaDB in the mariadb namespace with the following requirements:
+Access mode: ReadWriteOnce
+Storage capacity: 250Mi
+Edit the maria-deployment defined in the file located at maria_deploy.yaml to use the newly created PVC.
+Finally, verify that the deployment is running and stable.
+
+Solution.
+-> vi PVC.yaml
+	apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: MariaDB
+	  namespace: mariadb
+	spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 250Mi
+-> k apply -f PVC.yaml
+
+-> k edit deployment maria-deployment -n mariadb
+	persistentVolumeClaim:
+        claimName: MariaDB
+	
+-> wq!
+
+-> k get deployment -n mariadb 
+{deployment should be in Running status}
+----------------------------------------------------------------------------
+
+**QUESTION:13**
+**CRI-Dockerd**
+Task:
+Set up cri-dockerd.
+Steps:
+Install the Debian package
+./cri-dockerd_0.3.9-0.ubuntu-jammy_amd64.deb
+using dpkg.
+Enable and start the cri-dockerd service.
+Configure the following system parameters:
+Set net.bridge.bridge-nf-call-iptables to 1
+Set net.ipv6.conf.all.forwarding to 1
+Set net.ipv4.ip_forward to 1
+Set net.netfilter.nf_conntrack_max to 131072
+
+Solution.
+sudo dpkg -i cri-dockerd_0.3.9-0.ubuntu-jammy_amd64.deb
+
+sudo systemctl enable cri-docker.service
+sudo systemctl start cri-docker.service
+
+sudo touch /etc/sysctl.d/k8s.conf 
+vi /etc/sysctl.d/k8s.conf
+net.bridge.bridge-nf-call-iptables=1
+net.ipv6.conf.all.forwarding=1
+net.ipv4.ip_forward=1
+net.netfilter.nf_conntrack_max=131072
+
+sudo sysctl --system [you will get the output]
+-------------------------------------------------------------------------
+
+**QUESTION:14**
+**Troubleshooting**
+After a cluster migration, the control plane kube-apiserver is not coming up.
+Before migration:
+etcd was external and running in HA mode.
+After migration:
+kube-apiserver is pointing to the etcd peer port 2380 instead of 2379.
+Task:
+Fix the issue so that the kube-apiserver can start correctly.
+
+Solution.
+- K get po
+- journalctl -u kubelet -f
+- cd /etc/kubernetes/manufest/
+- Vi kube-apiserver.yaml
+-  etcd-servers=https://127.0.0.1:2379
+- Cat kube-apiservet.yaml
+- Sudo systemctl restart kubelet
+- Sudo systemctl status kubelet
+
+In case external IP diya hoga etcd-server me then check with curl
+- Curl -k https://ip:2379/health
+-----------------------------------------------------
+
+**QUESTION:15**
+**Taints & Tolerations**
+Task:
+Add a taint to node01 so that no normal pods can be scheduled on the node.
+Use the following taint:
+Key = TI
+Value = Value
+Effect = NoSchedule
+Schedule a Pod on node01 by adding the correct toleration to the pod specification and ensure that it lands on the correct node.
+
+Solution.
+-> k get nodes 
+-> k describe node node01 | grep -I taint
+-> k taint node node01 TI=Value:NoSchedule
+
+-> vi pod.yaml
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx
+  labels:
+    env: test
+spec:
+  containers:
+  - name: nginx
+    image: nginx
+  nodeName: node01
+  tolerations:
+  - key: "TI"
+    operator: "Equal"
+    value: "Value"
+    effect: "NoSchedule"
+
+-> k apply -f pod.yaml
+-> k describe node node01 | grep -I taint
+-> k get pod -o wide
+--------------------------------------------------------------
+
+**QUESTION:16**
+**NodePort**
+There is a deployment named nodeport-deployment in the relevant namespace.
+Tasks:
+Configure the deployment so it can be exposed using port 80 and protocol TCP, with the port name http.
+Create a new Service named nodeport-service exposing the container on port 80 using TCP.
+Configure the new Service to also expose the individual pods using NodePort.
+
+Solution.
+-> k get deployment -n relevant
+-> k get svc -n relevant
+
+-> k -n relevant edit deployment nodeport-deployment
+	  ports:
+  - name: http
+    protocol: TCP
+	    containerPort: 80
+		
+-> k -n relevant describe deployment nodeport-deployment | grep -I port
+
+-> k get deployment nodeport-deployment --show-labels
+->vi service.yaml
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: nodeport-service
+  namespace: relevant
+spec:
+  selector:
+    app: nodeport-deployment
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
+     nodePort: 30080
+
+-> k apply -f service.yaml
+
+-> k get svc -n relevant 
+-> k get node -o wide
+
+-> curl http://<node-IP>:30080
+----------------------------------------------------
+
+**QUESTION:17**
+**TLS**
+There is an existing deployment called nginx-static in the nginx-static namespace.
+The deployment contains a ConfigMap that supports TLSv1.2 and TLSv1.3, and a Secret for TLS.
+There is a service called nginx-static in the nginx-static namespace that is currently exposing the deployment.
+Tasks:
+Configure the ConfigMap to only support TLSv1.3.
+Add the IP address of the service in /etc/hosts and name it ITKdidde.k8s.local.
+Verify that everything is working using the following commands:
+curl --tls-max 1.2 https://ITKdidde.k8s.local -k    # (TLSv1.2 should not work)
+curl --tlsv1.3 https://ITKdidde.k8s.local -k
+
+Solution.
+-> k -n nginx-static get cm nginx-config -o yaml > config.yaml
+-> vi config.yaml
+-> remove TLSv1.2 from 2 location in file. And save it. 
+
+-> k replace --force -f config.yaml
+-> k -n nginx-static get cm
+-> k -n nginx-static rollout restart deployment <deployment-name>
+-> k -n nginx-static get svc 
+-> sudo echo "<node-IP> ITKdidde.k8s.local" >> /etc/hosts
+
+-> cat /etc/hosts
+
+--> Run the curl command 
+curl --tls-max 1.2 https://ITKdidde.k8s.local -k    # (TLSv1.2 should not work)
+curl --tlsv1.3 https://ITKdidde.k8s.local -k
+**-----------------------------------------------------------------------**
+
+
